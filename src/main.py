@@ -17,8 +17,12 @@ def main():
     app = QApplication(sys.argv)
 
     # Locate the project and dictionary.
-    project_root = Path(__file__).resolve().parent.parent
-    dictionary_path = project_root / "data" / "CSW24.txt"
+    if getattr(sys, "frozen", False):
+        application_root = Path(sys._MEIPASS)
+    else:
+        application_root = Path(__file__).resolve().parent.parent
+
+    dictionary_path = application_root / "data" / "CSW24.txt"
 
     # Locate the user's local application data directory.
     app_data_path = Path(
