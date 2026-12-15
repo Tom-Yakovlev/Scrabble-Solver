@@ -1,0 +1,289 @@
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QMainWindow,
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QCheckBox,
+    QComboBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
+    QAbstractItemView,
+    QMessageBox,
+)
+
+from src.core.solver import ScrabbleSolver
+from src.core.scoring import calculate_score
+from src.storage.favorites import FavoritesStore
+from src.gui.favorites_dialog import FavoritesDialog
+
+
+class MainWindow(QMainWindow):
+    """Main window for the Scrabble Solver application."""
+
+    def __init__(
+        self,
+        solver: ScrabbleSolver,
+        favorites: FavoritesStore
+    ):
+        super().__init__()
+
+        self._solver = solver
+        self._favorites = favorites
+        self._current_results = []
+
+        self.setWindowTitle("Scrabble Solver")
+        self.setMinimumSize(700, 500)
+        self.resize(850, 650)
+
+        self._setup_ui()
+
+    def _setup_ui(self):
+        """Create the main application interface."""
+
+        central_widget = QWidget()
+        self.setCentralWidget(central_widget)
+
+        layout = QVBoxLayout()
+        central_widget.setLayout(layout)
+
+        # Application title.
+        title = QLabel("Scrabble Solver")
+        title.setStyleSheet("font-size: 24px; font-weight: bold;")
+        layout.addWidget(title)
+
+        # Instructions.
+        instructions = QLabel(
+            "Enter your available letters to find valid Scrabble words."
+        )
+        layout.addWidget(instructions)
+
+        # Letter input and search button.
+        input_layout = QHBoxLayout()
+
+        self.letter_input = QLineEdit()
+        self.letter_input.setPlaceholderText("Enter your letters...")
+        input_layout.addWidget(self.letter_input)
+
+        self.search_button = QPushButton("Search")
+        input_layout.addWidget(self.search_button)
+
+        layout.addLayout(input_layout)
+
+        # Results heading and sorting selector.
+        results_header = QHBoxLayout()
+
+        results_heading = QLabel("Results")
+        results_heading.setStyleSheet(
+            "font-size: 18px; font-weight: bold;"
+        )
+        results_header.addWidget(results_heading)
+
+        results_header.addStretch()
+
+        results_header.addWidget(QLabel("Sort by:"))
+
+        self.sort_selector = QComboBox()
+        self.sort_selector.addItem("Word Length", "length")
+        self.sort_selector.addItem("Scrabble Score", "score")
+        results_header.addWidget(self.sort_selector)
+
+        layout.addLayout(results_header)
+
+        # Favourite controls.
+        favorites_layout = QHBoxLayout()
+
+        self.prioritize_favorites = QCheckBox(
+            "Prioritize Favourites"
+        )
+        favorites_layout.addWidget(self.prioritize_favorites)
+
+        favorites_layout.addStretch()
+
+        self.manage_favorites_button = QPushButton(
+            "Manage Favourites"
+        )
+        favorites_layout.addWidget(self.manage_favorites_button)
+
+        layout.addLayout(favorites_layout)
+
+        # Results table.
+        self.results_table = QTableWidget()
+        self.results_table.setColumnCount(3)
+        self.results_table.setHorizontalHeaderLabels(
+            ["Word", "Score", "Favourite"]
+        )
+
+        self.results_table.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers
+        )
+        self.results_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.results_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.results_table.setAlternatingRowColors(True)
+        self.results_table.verticalHeader().setVisible(False)
+
+        header = self.results_table.horizontalHeader()
+        header.setSectionResizeMode(
+            0, QHeaderView.ResizeMode.Stretch
+        )
+        header.setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        header.setSectionResizeMode(
+            2, QHeaderView.ResizeMode.ResizeToContents
+        )
+
+        layout.addWidget(self.results_table)
+
+        # Status message.
+        self.status_label = QLabel("Enter letters and press Search.")
+        layout.addWidget(self.status_label)
+
+        # Connect actions.
+        self.search_button.clicked.connect(self._on_search)
+        self.letter_input.returnPressed.connect(self._on_search)
+
+        self.sort_selector.currentIndexChanged.connect(
+            self._refresh_results
+        )
+        self.prioritize_favorites.toggled.connect(
+            self._refresh_results
+        )
+
+        self.manage_favorites_button.clicked.connect(
+            self._open_favorites_dialog
+        )
+
+    def _on_search(self):
+        """Search for words using the entered letters."""
+
+        letters = self.letter_input.text().strip()
+
+        if not letters:
+            self._current_results = []
+            self._refresh_results()
+            self.status_label.setText("Please enter some letters.")
+            return
+
+        sort_by = self.sort_selector.currentData()
+
+        try:
+            self._current_results = self._solver.find_words(
+                letters,
+                sort_by=sort_by
+            )
+
+        except ValueError as error:
+            self._current_results = []
+            self._refresh_results()
+            self.status_label.setText(str(error))
+            return
+
+        self._refresh_results()
+
+        result_count = len(self._current_results)
+
+        if result_count == 0:
+            self.status_label.setText("No matching words found.")
+        else:
+            self.status_label.setText(
+                f"Found {result_count} matching words."
+            )
+
+    def _refresh_results(self):
+        """Refresh the results table using the current display settings."""
+
+        results = list(self._current_results)
+
+        # Keep the existing sort order within each group.
+        if self.prioritize_favorites.isChecked():
+            favorite_results = [
+                word for word in results
+                if self._favorites.contains(word)
+            ]
+
+            other_results = [
+                word for word in results
+                if not self._favorites.contains(word)
+            ]
+
+            results = favorite_results + other_results
+
+        self.results_table.setRowCount(0)
+
+        for row, word in enumerate(results):
+            self.results_table.insertRow(row)
+
+            # Word column.
+            word_item = QTableWidgetItem(word)
+            word_item.setTextAlignment(
+                Qt.AlignmentFlag.AlignCenter
+            )
+            self.results_table.setItem(row, 0, word_item)
+
+            # Score column.
+            score_item = QTableWidgetItem(
+                str(calculate_score(word))
+            )
+            score_item.setTextAlignment(
+                Qt.AlignmentFlag.AlignCenter
+            )
+            self.results_table.setItem(row, 1, score_item)
+
+            # Favourite button.
+            favorite_button = QPushButton(
+                "★" if self._favorites.contains(word) else "☆"
+            )
+
+            favorite_button.setToolTip(
+                "Remove from favourites"
+                if self._favorites.contains(word)
+                else "Add to favourites"
+            )
+
+            favorite_button.clicked.connect(
+                lambda checked=False, selected_word=word:
+                    self._toggle_favorite(selected_word)
+            )
+
+            self.results_table.setCellWidget(
+                row, 2, favorite_button
+            )
+
+    def _toggle_favorite(self, word: str):
+        """Add or remove a word from favourites."""
+
+        try:
+            if self._favorites.contains(word):
+                self._favorites.remove(word)
+            else:
+                self._favorites.add(word)
+
+        except (ValueError, OSError) as error:
+            QMessageBox.warning(
+                self,
+                "Favorites Error",
+                f"Unable to update favourites:\n{error}"
+            )
+            return
+
+        self._refresh_results()
+
+    def _open_favorites_dialog(self):
+        """Open the favourites management dialog."""
+
+        dialog = FavoritesDialog(self._favorites, self)
+
+        dialog.exec()
+
+        # Refresh results in case favourites were changed.
+        self._refresh_results()

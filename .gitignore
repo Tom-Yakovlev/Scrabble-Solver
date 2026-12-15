@@ -25,3 +25,6 @@ dist/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# External dictionary data
+data/CSW24.txt
