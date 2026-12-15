@@ -26,6 +26,7 @@ from src.core.solver import ScrabbleSolver
 from src.core.scoring import calculate_score
 from src.storage.favorites import FavoritesStore
 from src.gui.favorites_dialog import FavoritesDialog
+import time
 
 
 class MainWindow(QMainWindow):
@@ -84,6 +85,9 @@ class MainWindow(QMainWindow):
 
         self.search_button = QPushButton("Search")
         input_layout.addWidget(self.search_button)
+
+        self.clear_button = QPushButton("Clear")
+        input_layout.addWidget(self.clear_button)
 
         layout.addLayout(input_layout)
 
@@ -156,6 +160,14 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self.results_table)
 
+        # Search statistics.
+        self.statistics_label = QLabel(
+            "Search statistics will appear here."
+        )
+        self.statistics_label.setWordWrap(True)
+
+        layout.addWidget(self.statistics_label)
+
         # Copy selected result.
         self.copy_button = QPushButton("Copy Selected")
         layout.addWidget(self.copy_button)
@@ -189,8 +201,11 @@ class MainWindow(QMainWindow):
             self._show_results_context_menu
         )
 
+        self.clear_button.clicked.connect(self._clear_search)
+
+    
     def _on_search(self):
-        """Search for words using the entered letters."""
+        """Search for words and calculate search statistics."""
 
         letters = self.letter_input.text().strip()
 
@@ -198,9 +213,15 @@ class MainWindow(QMainWindow):
             self._current_results = []
             self._refresh_results()
             self.status_label.setText("Please enter some letters.")
+            self.statistics_label.setText(
+                "Search statistics will appear here."
+            )
             return
 
         sort_by = self.sort_selector.currentData()
+
+        # Measure how long the solver takes.
+        start_time = time.perf_counter()
 
         try:
             self._current_results = self._solver.find_words(
@@ -212,7 +233,12 @@ class MainWindow(QMainWindow):
             self._current_results = []
             self._refresh_results()
             self.status_label.setText(str(error))
+            self.statistics_label.setText(
+                "Search statistics unavailable."
+            )
             return
+
+        elapsed_time = time.perf_counter() - start_time
 
         self._refresh_results()
 
@@ -224,6 +250,62 @@ class MainWindow(QMainWindow):
             self.status_label.setText(
                 f"Found {result_count} matching words."
             )
+
+        self._update_statistics(elapsed_time)
+
+
+    def _update_statistics(self, elapsed_time: float):
+        """Calculate and display statistics for the search results."""
+
+        results = self._current_results
+
+        if not results:
+            self.statistics_label.setText(
+                f"No matching words found.\n"
+                f"Search duration: {elapsed_time:.4f} seconds"
+            )
+            return
+
+        # Longest matching words.
+        longest_length = max(len(word) for word in results)
+
+        longest_words = [
+            word for word in results
+            if len(word) == longest_length
+        ]
+
+        # Highest-scoring matching words.
+        scores = {
+            word: calculate_score(word)
+            for word in results
+        }
+
+        highest_score = max(scores.values())
+
+        highest_scoring_words = [
+            word for word, score in scores.items()
+            if score == highest_score
+        ]
+
+        # Average word length.
+        average_length = sum(
+            len(word) for word in results
+        ) / len(results)
+
+        # Format statistics.
+        statistics = (
+            f"Total matching words: {len(results)}\n"
+            f"Longest word(s): {', '.join(longest_words)} "
+            f"({longest_length} letters)\n"
+            f"Highest-scoring word(s): "
+            f"{', '.join(highest_scoring_words)} "
+            f"({highest_score} points)\n"
+            f"Average word length: {average_length:.2f} letters\n"
+            f"Search duration: {elapsed_time:.4f} seconds"
+        )
+
+        self.statistics_label.setText(statistics)
+
 
     def _refresh_results(self):
         """Refresh the results table using the current display settings."""
@@ -367,3 +449,20 @@ class MainWindow(QMainWindow):
             return
 
         super().keyPressEvent(event)
+
+    def _clear_search(self):
+        """Clear the current search and reset the interface."""
+
+        self.letter_input.clear()
+        self._current_results = []
+        self.results_table.setRowCount(0)
+
+        self.status_label.setText(
+            "Enter letters and press Search."
+        )
+
+        self.letter_input.setFocus()
+
+        self.statistics_label.setText(
+            "Search statistics will appear here."
+        )
