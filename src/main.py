@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtGui import QIcon
 
 from src.core.dictionary import Dictionary
 from src.core.solver import ScrabbleSolver
@@ -23,6 +24,11 @@ def main():
         application_root = Path(__file__).resolve().parent.parent
 
     dictionary_path = application_root / "data" / "CSW24.txt"
+
+    icon_path = application_root / "assets" / "scrabble_solver.ico"
+
+    if icon_path.exists():
+        app.setWindowIcon(QIcon(str(icon_path)))
 
     # Locate the user's local application data directory.
     app_data_path = Path(
@@ -58,6 +64,7 @@ def main():
 
     # Create the main window.
     window = MainWindow(solver, favorites)
+    window.setWindowIcon(QIcon(str(icon_path)))
     window.show()
 
     sys.exit(app.exec())
