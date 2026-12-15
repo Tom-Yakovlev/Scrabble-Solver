@@ -1,6 +1,10 @@
-
+from PySide6.QtGui import QRegularExpressionValidator
+from PySide6.QtGui import QKeySequence
+from PySide6.QtCore import QRegularExpression
 from PySide6.QtCore import Qt
+
 from PySide6.QtWidgets import (
+    QApplication,
     QMainWindow,
     QWidget,
     QVBoxLayout,
@@ -15,6 +19,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QAbstractItemView,
     QMessageBox,
+    QMenu,
 )
 
 from src.core.solver import ScrabbleSolver
@@ -69,6 +74,13 @@ class MainWindow(QMainWindow):
         self.letter_input = QLineEdit()
         self.letter_input.setPlaceholderText("Enter your letters...")
         input_layout.addWidget(self.letter_input)
+
+        # Restrict input to alphabetic characters.
+        letter_validator = QRegularExpressionValidator(
+            QRegularExpression("[A-Za-z]*")
+        )
+
+        self.letter_input.setValidator(letter_validator)
 
         self.search_button = QPushButton("Search")
         input_layout.addWidget(self.search_button)
@@ -144,6 +156,12 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self.results_table)
 
+        # Copy selected result.
+        self.copy_button = QPushButton("Copy Selected")
+        layout.addWidget(self.copy_button)
+
+        self.copy_button.clicked.connect(self._copy_selected_word)
+
         # Status message.
         self.status_label = QLabel("Enter letters and press Search.")
         layout.addWidget(self.status_label)
@@ -161,6 +179,14 @@ class MainWindow(QMainWindow):
 
         self.manage_favorites_button.clicked.connect(
             self._open_favorites_dialog
+        )
+
+        self.results_table.setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu
+        )
+
+        self.results_table.customContextMenuRequested.connect(
+            self._show_results_context_menu
         )
 
     def _on_search(self):
@@ -287,3 +313,57 @@ class MainWindow(QMainWindow):
 
         # Refresh results in case favourites were changed.
         self._refresh_results()
+
+
+    def _copy_selected_word(self):
+        """Copy the selected result to the clipboard."""
+
+        selected_row = self.results_table.currentRow()
+
+        if selected_row < 0:
+            self.status_label.setText("Select a word to copy.")
+            return
+
+        word_item = self.results_table.item(selected_row, 0)
+
+        if word_item is None:
+            return
+
+        word = word_item.text()
+
+        QApplication.clipboard().setText(word)
+
+        self.status_label.setText(f"Copied {word} to clipboard.")
+
+
+    def _show_results_context_menu(self, position):
+        """Display a context menu for a selected result."""
+
+        index = self.results_table.indexAt(position)
+
+        if not index.isValid():
+            return
+
+        self.results_table.selectRow(index.row())
+
+        context_menu = QMenu(self)
+
+        copy_action = context_menu.addAction("Copy Word")
+        copy_action.triggered.connect(self._copy_selected_word)
+
+        context_menu.exec(
+            self.results_table.viewport().mapToGlobal(position)
+        )
+
+
+    def keyPressEvent(self, event):
+        """Handle keyboard shortcuts for the main window."""
+
+        if (
+            event.matches(QKeySequence.StandardKey.Copy)
+            and self.results_table.hasFocus()
+        ):
+            self._copy_selected_word()
+            return
+
+        super().keyPressEvent(event)
