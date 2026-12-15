@@ -10,12 +10,18 @@ from src.core.dictionary import Dictionary
 from src.core.solver import ScrabbleSolver
 from src.gui.main_window import MainWindow
 from src.storage.favorites import FavoritesStore
+from src.gui.theme import APP_STYLESHEET
 
 
 def main():
     """Start the Scrabble Solver application."""
 
     app = QApplication(sys.argv)
+
+    app.setOrganizationName("ScrabbleSolver")
+    app.setApplicationName("ScrabbleSolver")
+
+    app.setStyleSheet(APP_STYLESHEET)
 
     # Locate the project and dictionary.
     if getattr(sys, "frozen", False):

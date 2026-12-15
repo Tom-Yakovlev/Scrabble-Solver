@@ -30,18 +30,27 @@ class FavoritesDialog(QDialog):
         """Create the dialog interface."""
 
         layout = QVBoxLayout()
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(12)
 
         description = QLabel("Your saved favourite words:")
+        description.setObjectName("favoritesDialogTitle")
         layout.addWidget(description)
 
         self.word_list = QListWidget()
+        self.word_list.setObjectName("favoritesList")
         layout.addWidget(self.word_list)
 
         button_layout = QHBoxLayout()
 
         self.remove_button = QPushButton("Remove Selected")
+        self.remove_button.setObjectName("removeFavoriteButton")
+
         self.clear_button = QPushButton("Clear All")
+        self.clear_button.setObjectName("clearAllButton")
+
         self.close_button = QPushButton("Close")
+        self.close_button.setObjectName("closeDialogButton")
 
         button_layout.addWidget(self.remove_button)
         button_layout.addWidget(self.clear_button)

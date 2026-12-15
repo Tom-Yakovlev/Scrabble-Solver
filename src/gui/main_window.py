@@ -1,7 +1,7 @@
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtGui import QKeySequence
 from PySide6.QtCore import QRegularExpression
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSettings
 
 from PySide6.QtWidgets import (
     QApplication,
@@ -43,11 +43,15 @@ class MainWindow(QMainWindow):
         self._favorites = favorites
         self._current_results = []
 
+        self._settings = QSettings()
+
         self.setWindowTitle("Scrabble Solver")
         self.setMinimumSize(700, 500)
         self.resize(850, 650)
 
         self._setup_ui()
+        self._restore_settings()
+
 
     def _setup_ui(self):
         """Create the main application interface."""
@@ -87,6 +91,7 @@ class MainWindow(QMainWindow):
         input_layout.addWidget(self.search_button)
 
         self.clear_button = QPushButton("Clear")
+        self.clear_button.setObjectName("clearButton")
         input_layout.addWidget(self.clear_button)
 
         layout.addLayout(input_layout)
@@ -165,6 +170,7 @@ class MainWindow(QMainWindow):
             "Search statistics will appear here."
         )
         self.statistics_label.setWordWrap(True)
+        self.statistics_label.setObjectName("statisticsPanel")
 
         layout.addWidget(self.statistics_label)
 
@@ -177,6 +183,7 @@ class MainWindow(QMainWindow):
         # Status message.
         self.status_label = QLabel("Enter letters and press Search.")
         layout.addWidget(self.status_label)
+        self.status_label.setObjectName("statusLabel")
 
         # Connect actions.
         self.search_button.clicked.connect(self._on_search)
@@ -348,15 +355,22 @@ class MainWindow(QMainWindow):
             self.results_table.setItem(row, 1, score_item)
 
             # Favourite button.
+            is_favorite = self._favorites.contains(word)
+
             favorite_button = QPushButton(
-                "★" if self._favorites.contains(word) else "☆"
+                "★" if is_favorite else "☆"
             )
+
+            favorite_button.setObjectName("favoriteButton")
+            favorite_button.setProperty("favorite", is_favorite)
 
             favorite_button.setToolTip(
                 "Remove from favourites"
-                if self._favorites.contains(word)
+                if is_favorite
                 else "Add to favourites"
             )
+
+            favorite_button.setFixedSize(34, 24)
 
             favorite_button.clicked.connect(
                 lambda checked=False, selected_word=word:
@@ -366,6 +380,9 @@ class MainWindow(QMainWindow):
             self.results_table.setCellWidget(
                 row, 2, favorite_button
             )
+
+            self.results_table.setRowHeight(row, 34)
+
 
     def _toggle_favorite(self, word: str):
         """Add or remove a word from favourites."""
@@ -466,3 +483,59 @@ class MainWindow(QMainWindow):
         self.statistics_label.setText(
             "Search statistics will appear here."
         )
+
+
+    def _restore_settings(self):
+        """Restore previously saved application settings."""
+
+        # Restore window dimensions and position.
+        geometry = self._settings.value("window/geometry")
+
+        if geometry is not None:
+            self.restoreGeometry(geometry)
+
+        # Restore sorting preference.
+        sort_by = self._settings.value(
+            "preferences/sort_by",
+            "length"
+        )
+
+        sort_index = self.sort_selector.findData(sort_by)
+
+        if sort_index >= 0:
+            self.sort_selector.setCurrentIndex(sort_index)
+
+        # Restore favourite prioritization.
+        prioritize = self._settings.value(
+            "preferences/prioritize_favorites",
+            False,
+            type=bool
+        )
+
+        self.prioritize_favorites.setChecked(prioritize)
+
+
+    def closeEvent(self, event):
+        """Save application settings before closing."""
+
+        # Save window dimensions and position.
+        self._settings.setValue(
+            "window/geometry",
+            self.saveGeometry()
+        )
+
+        # Save sorting preference.
+        self._settings.setValue(
+            "preferences/sort_by",
+            self.sort_selector.currentData()
+        )
+
+        # Save favourite prioritization.
+        self._settings.setValue(
+            "preferences/prioritize_favorites",
+            self.prioritize_favorites.isChecked()
+        )
+
+        self._settings.sync()
+
+        event.accept()
