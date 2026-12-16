@@ -77,33 +77,6 @@ QPushButton#clearButton:hover {
     background-color: #f4a261;
 }
 
-/* Favourite buttons inside the results table */
-
-QPushButton#favoriteButton {
-    min-width: 34px;
-    max-width: 34px;
-    min-height: 24px;
-    max-height: 24px;
-    padding: 0px;
-    border-radius: 5px;
-    font-size: 15pt;
-}
-
-QPushButton#favoriteButton[favorite="true"] {
-    background-color: #e9c46a;
-    color: #264653;
-}
-
-QPushButton#favoriteButton[favorite="false"] {
-    background-color: #f4a261;
-    color: #264653;
-}
-
-QPushButton#favoriteButton:hover {
-    background-color: #e76f51;
-    color: #FFFFFF;
-}
-
 /* Dropdown */
 
 QComboBox {
@@ -246,6 +219,23 @@ QPushButton#clearAllButton {
 
 QPushButton#clearAllButton:hover {
     background-color: #264653;
+}
+
+/* Selected word favourite button */
+
+QPushButton#favoriteActionButton {
+    background-color: #e9c46a;
+    color: #264653;
+}
+
+QPushButton#favoriteActionButton:hover {
+    background-color: #f4a261;
+    color: #264653;
+}
+
+QPushButton#favoriteActionButton:disabled {
+    background-color: #D8DFDC;
+    color: #718187;
 }
 
 QPushButton#closeDialogButton {

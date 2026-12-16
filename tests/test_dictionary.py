@@ -77,3 +77,41 @@ def test_missing_dictionary_file_raises_error(tmp_path):
 
     with pytest.raises(FileNotFoundError):
         Dictionary(dictionary_file)
+
+def test_iter_words_by_length_returns_shortest_words_first(tmp_path):
+    dictionary_file = tmp_path / "test_dictionary.txt"
+    dictionary_file.write_text("BANANA\nCAT\nAPPLE\nBE\n")
+
+    dictionary = Dictionary(dictionary_file)
+
+    assert list(dictionary.iter_words_by_length()) == [
+        "BE",
+        "CAT",
+        "APPLE",
+        "BANANA",
+    ]
+
+
+def test_iter_words_by_length_sorts_words_alphabetically(tmp_path):
+    dictionary_file = tmp_path / "test_dictionary.txt"
+    dictionary_file.write_text("DOG\nCAT\nBAT\n")
+
+    dictionary = Dictionary(dictionary_file)
+
+    assert list(dictionary.iter_words_by_length()) == [
+        "BAT",
+        "CAT",
+        "DOG",
+    ]
+
+
+def test_iter_words_by_length_includes_every_word_once(tmp_path):
+    dictionary_file = tmp_path / "test_dictionary.txt"
+    dictionary_file.write_text("APPLE\nCAT\nDOG\nAPPLE\nBE\n")
+
+    dictionary = Dictionary(dictionary_file)
+
+    words = list(dictionary.iter_words_by_length())
+
+    assert len(words) == dictionary.word_count
+    assert set(words) == dictionary.get_words()

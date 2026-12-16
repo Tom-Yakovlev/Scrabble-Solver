@@ -14,18 +14,23 @@ from PySide6.QtWidgets import (
     QPushButton,
     QCheckBox,
     QComboBox,
+    QGroupBox,
+    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QHeaderView,
     QAbstractItemView,
     QMessageBox,
     QMenu,
+    QProgressBar,
 )
 
 from src.core.solver import ScrabbleSolver
 from src.core.scoring import calculate_score
 from src.storage.favorites import FavoritesStore
 from src.gui.favorites_dialog import FavoritesDialog
+from src.gui.search_worker import SearchWorker
+
 import time
 
 
@@ -42,6 +47,12 @@ class MainWindow(QMainWindow):
         self._solver = solver
         self._favorites = favorites
         self._current_results = []
+
+        # Background search state.
+        self._search_worker = None
+        self._active_workers = set()
+        self._search_start_time = None
+        self._search_in_progress = False
 
         self._settings = QSettings()
 
@@ -96,6 +107,85 @@ class MainWindow(QMainWindow):
 
         layout.addLayout(input_layout)
 
+        # Search filters.
+        filters_group = QGroupBox("Search Filters")
+        filters_layout = QVBoxLayout()
+        filters_group.setLayout(filters_layout)
+
+        # First row: word length filters.
+        length_layout = QHBoxLayout()
+
+        length_layout.addWidget(QLabel("Minimum Length:"))
+
+        self.min_length_input = QSpinBox()
+        self.min_length_input.setRange(1, 1000)
+        self.min_length_input.setValue(2)
+        length_layout.addWidget(self.min_length_input)
+
+        length_layout.addWidget(QLabel("Maximum Length:"))
+
+        self.max_length_input = QSpinBox()
+        self.max_length_input.setRange(0, 1000)
+        self.max_length_input.setValue(0)
+        self.max_length_input.setSpecialValueText("No limit")
+        length_layout.addWidget(self.max_length_input)
+
+        length_layout.addStretch()
+
+        filters_layout.addLayout(length_layout)
+
+        # Second row: prefix and suffix filters.
+        pattern_layout = QHBoxLayout()
+
+        pattern_layout.addWidget(QLabel("Starts With:"))
+
+        self.prefix_input = QLineEdit()
+        self.prefix_input.setPlaceholderText("Optional prefix")
+        self.prefix_input.setValidator(
+            QRegularExpressionValidator(
+                QRegularExpression("[A-Za-z]*")
+            )
+        )
+        pattern_layout.addWidget(self.prefix_input)
+
+        pattern_layout.addWidget(QLabel("Ends With:"))
+
+        self.suffix_input = QLineEdit()
+        self.suffix_input.setPlaceholderText("Optional suffix")
+        self.suffix_input.setValidator(
+            QRegularExpressionValidator(
+                QRegularExpression("[A-Za-z]*")
+            )
+        )
+        pattern_layout.addWidget(self.suffix_input)
+
+        filters_layout.addLayout(pattern_layout)
+
+        # Third row: required letters and exact sequence.
+        required_layout = QHBoxLayout()
+
+        required_layout.addWidget(QLabel("Required Letters:"))
+
+        self.required_letters_input = QLineEdit()
+        self.required_letters_input.setPlaceholderText(
+            "Optional required letters"
+        )
+        self.required_letters_input.setValidator(
+            QRegularExpressionValidator(
+                QRegularExpression("[A-Za-z]*")
+            )
+        )
+        required_layout.addWidget(self.required_letters_input)
+
+        self.exact_sequence_checkbox = QCheckBox(
+            "Require Exact Sequence"
+        )
+        required_layout.addWidget(self.exact_sequence_checkbox)
+
+        filters_layout.addLayout(required_layout)
+
+        layout.addWidget(filters_group)
+
         # Results heading and sorting selector.
         results_header = QHBoxLayout()
 
@@ -135,9 +225,9 @@ class MainWindow(QMainWindow):
 
         # Results table.
         self.results_table = QTableWidget()
-        self.results_table.setColumnCount(3)
+        self.results_table.setColumnCount(2)
         self.results_table.setHorizontalHeaderLabels(
-            ["Word", "Score", "Favourite"]
+            ["Word", "Score"]
         )
 
         self.results_table.setEditTriggers(
@@ -159,9 +249,6 @@ class MainWindow(QMainWindow):
         header.setSectionResizeMode(
             1, QHeaderView.ResizeMode.ResizeToContents
         )
-        header.setSectionResizeMode(
-            2, QHeaderView.ResizeMode.ResizeToContents
-        )
 
         layout.addWidget(self.results_table)
 
@@ -174,16 +261,41 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self.statistics_label)
 
-        # Copy selected result.
+        # Selected word actions.
+        actions_layout = QHBoxLayout()
+
         self.copy_button = QPushButton("Copy Selected")
-        layout.addWidget(self.copy_button)
+        actions_layout.addWidget(self.copy_button)
+
+        self.favorite_button = QPushButton("Make Favourite")
+        self.favorite_button.setObjectName("favoriteActionButton")
+        self.favorite_button.setEnabled(False)
+        actions_layout.addWidget(self.favorite_button)
+
+        layout.addLayout(actions_layout)
 
         self.copy_button.clicked.connect(self._copy_selected_word)
+
+        self.favorite_button.clicked.connect(
+            self._toggle_selected_favorite
+        )
+
+        self.results_table.itemSelectionChanged.connect(
+            self._update_favorite_button
+        )
 
         # Status message.
         self.status_label = QLabel("Enter letters and press Search.")
         layout.addWidget(self.status_label)
         self.status_label.setObjectName("statusLabel")
+
+        # Search progress indicator.
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.hide()
+
+        layout.addWidget(self.progress_bar)
 
         # Connect actions.
         self.search_button.clicked.connect(self._on_search)
@@ -210,56 +322,144 @@ class MainWindow(QMainWindow):
 
         self.clear_button.clicked.connect(self._clear_search)
 
+        
+
     
+
     def _on_search(self):
-        """Search for words and calculate search statistics."""
+        """Start a background search for matching words."""
 
         letters = self.letter_input.text().strip()
 
         if not letters:
-            self._current_results = []
-            self._refresh_results()
             self.status_label.setText("Please enter some letters.")
-            self.statistics_label.setText(
-                "Search statistics will appear here."
-            )
             return
 
+        # Request cancellation of any previous search without blocking.
+        if self._search_worker is not None:
+            self._search_worker.cancel()
+            self._search_worker = None
+
+        # Capture the current search settings.
         sort_by = self.sort_selector.currentData()
 
-        # Measure how long the solver takes.
-        start_time = time.perf_counter()
+        min_length = self.min_length_input.value()
 
-        try:
-            self._current_results = self._solver.find_words(
-                letters,
-                sort_by=sort_by
-            )
+        max_length = self.max_length_input.value()
+        if max_length == 0:
+            max_length = None
 
-        except ValueError as error:
-            self._current_results = []
-            self._refresh_results()
-            self.status_label.setText(str(error))
-            self.statistics_label.setText(
-                "Search statistics unavailable."
-            )
-            return
+        search_arguments = {
+            "letters": letters,
+            "min_length": min_length,
+            "max_length": max_length,
+            "prefix": self.prefix_input.text().strip(),
+            "suffix": self.suffix_input.text().strip(),
+            "required_letters": self.required_letters_input.text().strip(),
+            "exact_sequence": self.exact_sequence_checkbox.isChecked(),
+        }
 
-        elapsed_time = time.perf_counter() - start_time
-
+        # Reset the previous results.
+        self._current_results = []
         self._refresh_results()
 
-        result_count = len(self._current_results)
+        # Start measuring the search duration.
+        self._search_start_time = time.perf_counter()
+        self._search_in_progress = True
 
-        if result_count == 0:
-            self.status_label.setText("No matching words found.")
-        else:
-            self.status_label.setText(
-                f"Found {result_count} matching words."
-            )
+        self.status_label.setText("Searching...")
+        self.statistics_label.setText("Search in progress...")
 
-        self._update_statistics(elapsed_time)
+        self.progress_bar.show()
 
+        # Create the background worker.
+        self._search_worker = SearchWorker(
+            solver=self._solver,
+            search_arguments=search_arguments,
+            sort_by=sort_by,
+        )
+
+        # Keep a reference to the worker until its thread finishes.
+        worker = self._search_worker
+        self._active_workers.add(worker)
+
+        # Connect signals while identifying which worker sent them.
+        worker.batch_ready.connect(
+            lambda words, worker=worker:
+                self._on_batch_ready(worker, words)
+        )
+
+        worker.search_completed.connect(
+            lambda results, worker=worker:
+                self._on_search_completed(worker, results)
+        )
+
+        worker.search_cancelled.connect(
+            lambda worker=worker:
+                self._on_search_cancelled(worker)
+        )
+
+        worker.search_failed.connect(
+            lambda error, worker=worker:
+                self._on_search_failed(worker, error)
+        )
+
+        # Release the worker reference after its thread finishes.
+        worker.finished.connect(
+            lambda worker=worker:
+                self._active_workers.discard(worker)
+        )
+        worker.finished.connect(worker.deleteLater)
+
+        # Start searching.
+        worker.start()
+
+
+
+    def _on_batch_ready(self, worker, words: list[str]):
+        """Receive a batch of matching words from the active worker."""
+
+        if worker is not self._search_worker:
+            return
+
+        self._current_results.extend(words)
+        self._refresh_results()
+
+        self.status_label.setText(
+            f"Searching... {len(self._current_results)} matches found."
+        )
+    
+    def _on_search_cancelled(self, worker):
+        """Handle cancellation of the active background search."""
+
+        if worker is not self._search_worker:
+            return
+
+        self._search_in_progress = False
+        self._search_worker = None
+        self.progress_bar.hide()
+
+        self.status_label.setText("Search cancelled.")
+
+    def _on_search_cancelled(self):
+        """Handle a cancelled background search."""
+
+        self._search_in_progress = False
+        self.progress_bar.hide()
+
+        self.status_label.setText("Search cancelled.")
+
+    def _on_search_failed(self, worker, error: str):
+        """Handle an error from the active background search."""
+
+        if worker is not self._search_worker:
+            return
+
+        self._search_in_progress = False
+        self._search_worker = None
+        self.progress_bar.hide()
+
+        self.status_label.setText(f"Search failed: {error}")
 
     def _update_statistics(self, elapsed_time: float):
         """Calculate and display statistics for the search results."""
@@ -352,38 +552,56 @@ class MainWindow(QMainWindow):
             score_item.setTextAlignment(
                 Qt.AlignmentFlag.AlignCenter
             )
+
             self.results_table.setItem(row, 1, score_item)
-
-            # Favourite button.
-            is_favorite = self._favorites.contains(word)
-
-            favorite_button = QPushButton(
-                "★" if is_favorite else "☆"
-            )
-
-            favorite_button.setObjectName("favoriteButton")
-            favorite_button.setProperty("favorite", is_favorite)
-
-            favorite_button.setToolTip(
-                "Remove from favourites"
-                if is_favorite
-                else "Add to favourites"
-            )
-
-            favorite_button.setFixedSize(34, 24)
-
-            favorite_button.clicked.connect(
-                lambda checked=False, selected_word=word:
-                    self._toggle_favorite(selected_word)
-            )
-
-            self.results_table.setCellWidget(
-                row, 2, favorite_button
-            )
 
             self.results_table.setRowHeight(row, 34)
 
+        self._update_favorite_button()
 
+
+    def _update_favorite_button(self):
+        """Update the favourite button based on the selected word."""
+
+        selected_row = self.results_table.currentRow()
+
+        if selected_row < 0:
+            self.favorite_button.setText("Make Favourite")
+            self.favorite_button.setEnabled(False)
+            return
+
+        word_item = self.results_table.item(selected_row, 0)
+
+        if word_item is None:
+            self.favorite_button.setEnabled(False)
+            return
+
+        word = word_item.text()
+
+        if self._favorites.contains(word):
+            self.favorite_button.setText("Remove Favourite")
+        else:
+            self.favorite_button.setText("Make Favourite")
+
+        self.favorite_button.setEnabled(True)
+
+    def _toggle_selected_favorite(self):
+        """Toggle the favourite status of the selected word."""
+
+        selected_row = self.results_table.currentRow()
+
+        if selected_row < 0:
+            return
+
+        word_item = self.results_table.item(selected_row, 0)
+
+        if word_item is None:
+            return
+
+        word = word_item.text()
+
+        self._toggle_favorite(word)
+    
     def _toggle_favorite(self, word: str):
         """Add or remove a word from favourites."""
 
@@ -402,6 +620,14 @@ class MainWindow(QMainWindow):
             return
 
         self._refresh_results()
+
+        # Restore selection of the word that was just updated.
+        for row in range(self.results_table.rowCount()):
+            item = self.results_table.item(row, 0)
+
+            if item is not None and item.text() == word:
+                self.results_table.selectRow(row)
+                break
 
     def _open_favorites_dialog(self):
         """Open the favourites management dialog."""
@@ -470,9 +696,18 @@ class MainWindow(QMainWindow):
     def _clear_search(self):
         """Clear the current search and reset the interface."""
 
+        # Cancel the active background search, if one exists.
+        if self._search_worker is not None:
+            self._search_worker.cancel()
+            self._search_worker = None
+
+        self._search_in_progress = False
+        self.progress_bar.hide()
+
         self.letter_input.clear()
         self._current_results = []
         self.results_table.setRowCount(0)
+        self._update_favorite_button()
 
         self.status_label.setText(
             "Enter letters and press Search."
@@ -514,9 +749,61 @@ class MainWindow(QMainWindow):
 
         self.prioritize_favorites.setChecked(prioritize)
 
+                # Restore search filter settings.
+        self.min_length_input.setValue(
+            self._settings.value(
+                "filters/min_length",
+                2,
+                type=int
+            )
+        )
+
+        self.max_length_input.setValue(
+            self._settings.value(
+                "filters/max_length",
+                0,
+                type=int
+            )
+        )
+
+        self.prefix_input.setText(
+            self._settings.value("filters/prefix", "")
+        )
+
+        self.suffix_input.setText(
+            self._settings.value("filters/suffix", "")
+        )
+
+        self.required_letters_input.setText(
+            self._settings.value("filters/required_letters", "")
+        )
+
+        exact_sequence = self._settings.value(
+            "filters/exact_sequence",
+            False,
+            type=bool
+        )
+
+        self.exact_sequence_checkbox.setChecked(exact_sequence)
+
 
     def closeEvent(self, event):
-        """Save application settings before closing."""
+        """Cancel active searches and save application settings before closing."""
+
+        # Cancel all active background searches.
+        workers = list(self._active_workers)
+
+        for worker in workers:
+            worker.cancel()
+
+        # Wait for all workers to finish before closing the application.
+        for worker in workers:
+            worker.wait()
+
+        # Clear background search references.
+        self._active_workers.clear()
+        self._search_worker = None
+        self._search_in_progress = False
 
         # Save window dimensions and position.
         self._settings.setValue(
@@ -534,6 +821,37 @@ class MainWindow(QMainWindow):
         self._settings.setValue(
             "preferences/prioritize_favorites",
             self.prioritize_favorites.isChecked()
+        )
+
+        # Save search filter settings.
+        self._settings.setValue(
+            "filters/min_length",
+            self.min_length_input.value()
+        )
+
+        self._settings.setValue(
+            "filters/max_length",
+            self.max_length_input.value()
+        )
+
+        self._settings.setValue(
+            "filters/prefix",
+            self.prefix_input.text()
+        )
+
+        self._settings.setValue(
+            "filters/suffix",
+            self.suffix_input.text()
+        )
+
+        self._settings.setValue(
+            "filters/required_letters",
+            self.required_letters_input.text()
+        )
+
+        self._settings.setValue(
+            "filters/exact_sequence",
+            self.exact_sequence_checkbox.isChecked()
         )
 
         self._settings.sync()
