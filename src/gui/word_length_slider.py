@@ -19,6 +19,7 @@ class WordLengthSlider(QWidget):
         self._minimum_length = self.MIN_VALUE
         self._maximum_length = self.MAX_VALUE
         self._active_marker = None
+        self._dark_mode = False
 
         self.setMinimumHeight(self.MINIMUM_HEIGHT)
         self.setSizePolicy(
@@ -26,6 +27,12 @@ class WordLengthSlider(QWidget):
             QSizePolicy.Policy.Fixed,
         )
 
+    def set_dark_mode(self, enabled: bool):
+        """Update the slider colours for the selected theme."""
+
+        self._dark_mode = enabled
+        self.update()
+    
     def minimumLength(self) -> int:
         """Return the currently selected minimum word length."""
 
@@ -138,9 +145,14 @@ class WordLengthSlider(QWidget):
         minimum_x = self._position_for_value(self._minimum_length)
         maximum_x = self._position_for_value(self._maximum_length)
 
-        steel_blue = QColor("#669BBC")
-        track_grey = QColor("#C9C2B6")
-        text_colour = QColor("#302719")
+        if self._dark_mode:
+            steel_blue = QColor("#669BBC")
+            track_grey = QColor("#718D9A")
+            text_colour = QColor("#FDF0D5")
+        else:
+            steel_blue = QColor("#669BBC")
+            track_grey = QColor("#C9C2B6")
+            text_colour = QColor("#302719")
 
         # Draw the complete slider track.
         painter.setPen(QPen(track_grey, 5, Qt.PenStyle.SolidLine,
@@ -227,6 +239,7 @@ class WordLengthSlider(QWidget):
         painter.drawPolygon(minimum_arrow)
 
         # Draw the Minimum label.
+        painter.setPen(text_colour)
         label_x = max(
             0,
             min(minimum_x - 40, self.width() - 80),

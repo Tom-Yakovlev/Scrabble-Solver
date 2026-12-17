@@ -30,6 +30,7 @@ from src.gui.favorites_dialog import FavoritesDialog
 from src.gui.search_worker import SearchWorker
 from src.gui.tile_rack import TileRack
 from src.gui.word_length_slider import WordLengthSlider
+from src.gui.theme import get_app_stylesheet
 
 import time
 
@@ -74,11 +75,32 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout()
         central_widget.setLayout(layout)
 
-        # Application title.
+
+        # Application header.
+        header_layout = QHBoxLayout()
+
+        header_layout.addStretch()
+
         title = QLabel("SCRABBLE SOLVER")
-        title.setStyleSheet("font-size: 24px; font-weight: bold;")
+        title.setStyleSheet(
+            "font-size: 24px; font-weight: bold;"
+        )
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title)
+        header_layout.addWidget(title)
+
+        header_layout.addStretch()
+
+        self.theme_button = QPushButton("☀")
+        self.theme_button.setObjectName("themeToggleButton")
+        self.theme_button.setFixedSize(42, 42)
+        self.theme_button.setCursor(
+            Qt.CursorShape.PointingHandCursor
+        )
+        self.theme_button.setToolTip("Switch to Dark Mode")
+        header_layout.addWidget(self.theme_button)
+        self.theme_button.clicked.connect(self._toggle_theme)
+
+        layout.addLayout(header_layout)
 
         # Instructions.
         instructions = QLabel(
@@ -323,7 +345,29 @@ class MainWindow(QMainWindow):
 
         self.clear_button.clicked.connect(self._clear_search)
 
+    def _apply_theme(self):
+        """Apply the currently selected application theme."""
+
+        app = QApplication.instance()
+
+        if self._dark_mode:
+            app.setStyleSheet(get_app_stylesheet(True))
+            self.theme_button.setText("☾")
+            self.theme_button.setToolTip("Switch to Light Mode")
+        else:
+            app.setStyleSheet(get_app_stylesheet(False))
+            self.theme_button.setText("☀")
+            self.theme_button.setToolTip("Switch to Dark Mode")
         
+        self.word_length_slider.set_dark_mode(self._dark_mode)
+
+
+    def _toggle_theme(self):
+        """Switch between light and dark mode."""
+
+        self._dark_mode = not self._dark_mode
+        self._apply_theme()
+
     def _set_sort_order(self, sort_by):
         """Set the sorting mode and refresh the displayed results."""
 
@@ -769,6 +813,15 @@ class MainWindow(QMainWindow):
     def _restore_settings(self):
         """Restore previously saved application settings."""
 
+        # Restore the selected application theme.
+        self._dark_mode = self._settings.value(
+            "preferences/dark_mode",
+            False,
+            type=bool
+        )
+
+        self._apply_theme()
+
         # Restore window dimensions and position.
         geometry = self._settings.value("window/geometry")
 
@@ -858,6 +911,12 @@ class MainWindow(QMainWindow):
         self._settings.setValue(
             "window/geometry",
             self.saveGeometry()
+        )
+
+        # Save the selected application theme.
+        self._settings.setValue(
+            "preferences/dark_mode",
+            self._dark_mode
         )
 
         # Save sorting preference.
