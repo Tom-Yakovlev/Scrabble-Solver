@@ -30,6 +30,7 @@ from src.core.scoring import calculate_score
 from src.storage.favorites import FavoritesStore
 from src.gui.favorites_dialog import FavoritesDialog
 from src.gui.search_worker import SearchWorker
+from src.gui.tile_rack import TileRack
 
 import time
 
@@ -74,8 +75,9 @@ class MainWindow(QMainWindow):
         central_widget.setLayout(layout)
 
         # Application title.
-        title = QLabel("Scrabble Solver")
+        title = QLabel("SCRABBLE SOLVER")
         title.setStyleSheet("font-size: 24px; font-weight: bold;")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
 
         # Instructions.
@@ -87,16 +89,9 @@ class MainWindow(QMainWindow):
         # Letter input and search button.
         input_layout = QHBoxLayout()
 
-        self.letter_input = QLineEdit()
-        self.letter_input.setPlaceholderText("Enter your letters...")
+        # Tile rack for letter input.
+        self.letter_input = TileRack()
         input_layout.addWidget(self.letter_input)
-
-        # Restrict input to alphabetic characters.
-        letter_validator = QRegularExpressionValidator(
-            QRegularExpression("[A-Za-z]*")
-        )
-
-        self.letter_input.setValidator(letter_validator)
 
         self.search_button = QPushButton("Search")
         input_layout.addWidget(self.search_button)
@@ -115,20 +110,21 @@ class MainWindow(QMainWindow):
         # First row: word length filters.
         length_layout = QHBoxLayout()
 
-        length_layout.addWidget(QLabel("Minimum Length:"))
+        length_layout.addWidget(QLabel("Minimum Word Length:"))
 
         self.min_length_input = QSpinBox()
         self.min_length_input.setRange(1, 1000)
         self.min_length_input.setValue(2)
         length_layout.addWidget(self.min_length_input)
 
-        length_layout.addWidget(QLabel("Maximum Length:"))
+        length_layout.addWidget(QLabel("Maximum Word Length:"))
 
         self.max_length_input = QSpinBox()
         self.max_length_input.setRange(0, 1000)
         self.max_length_input.setValue(0)
         self.max_length_input.setSpecialValueText("No limit")
         length_layout.addWidget(self.max_length_input)
+        self.max_length_input.setMinimumWidth(100)
 
         length_layout.addStretch()
 
@@ -185,40 +181,41 @@ class MainWindow(QMainWindow):
         filters_layout.addLayout(required_layout)
 
         layout.addWidget(filters_group)
+        layout.addSpacing(12)
 
-        # Results heading and sorting selector.
-        results_header = QHBoxLayout()
-
+        # Results heading.
         results_heading = QLabel("Results")
         results_heading.setStyleSheet(
             "font-size: 18px; font-weight: bold;"
         )
-        results_header.addWidget(results_heading)
+        layout.addWidget(results_heading)
 
-        results_header.addStretch()
+        # Sorting selector.
+        sorting_layout = QHBoxLayout()
 
-        results_header.addWidget(QLabel("Sort by:"))
+        sorting_layout.addWidget(QLabel("Sort by:"))
 
         self.sort_selector = QComboBox()
         self.sort_selector.addItem("Word Length", "length")
         self.sort_selector.addItem("Scrabble Score", "score")
-        results_header.addWidget(self.sort_selector)
+        sorting_layout.addWidget(self.sort_selector)
 
-        layout.addLayout(results_header)
+        sorting_layout.addStretch()
+
+        layout.addLayout(sorting_layout)
 
         # Favourite controls.
-        favorites_layout = QHBoxLayout()
+        favorites_layout = QVBoxLayout()
 
         self.prioritize_favorites = QCheckBox(
             "Prioritize Favourites"
         )
         favorites_layout.addWidget(self.prioritize_favorites)
 
-        favorites_layout.addStretch()
-
         self.manage_favorites_button = QPushButton(
             "Manage Favourites"
         )
+        self.manage_favorites_button.setFixedWidth(150)
         favorites_layout.addWidget(self.manage_favorites_button)
 
         layout.addLayout(favorites_layout)
@@ -284,9 +281,8 @@ class MainWindow(QMainWindow):
             self._update_favorite_button
         )
 
-        # Status message (kept for internal feedback).
-        self.status_label = QLabel("Enter letters and press Search.")
-        self.status_label.setObjectName("statusLabel")
+        # Status bar.
+        self.statusBar().showMessage("Enter letters and press Search.")
 
         # Search progress indicator.
         self.progress_bar = QProgressBar()
@@ -336,7 +332,7 @@ class MainWindow(QMainWindow):
         letters = self.letter_input.text().strip()
 
         if not letters:
-            self.status_label.setText("Please enter some letters.")
+            self.statusBar().showMessage("Please enter some letters.")
             return
 
         # Request cancellation of any previous search without blocking.
@@ -371,7 +367,7 @@ class MainWindow(QMainWindow):
         self._search_start_time = time.perf_counter()
         self._search_in_progress = True
 
-        self.status_label.setText("Searching...")
+        self.statusBar().showMessage("Searching...")
         self.statistics_label.setText("Search in progress...")
 
         self.progress_bar.show()
@@ -430,7 +426,7 @@ class MainWindow(QMainWindow):
         self._current_results.extend(words)
         self._refresh_results()
 
-        self.status_label.setText(
+        self.statusBar().showMessage(
             f"Searching... {len(self._current_results)} matches found."
         )
 
@@ -453,11 +449,9 @@ class MainWindow(QMainWindow):
         result_count = len(results)
 
         if result_count == 0:
-            self.status_label.setText("No matching words found.")
+            self.statusBar().showMessage("No matching words found.", 5000)
         else:
-            self.status_label.setText(
-                f"Found {result_count} matching words."
-            )
+            self.statusBar().showMessage("Search complete.", 5000)
 
         self._update_statistics(elapsed_time)
 
@@ -472,7 +466,7 @@ class MainWindow(QMainWindow):
         self._search_worker = None
         self.progress_bar.hide()
 
-        self.status_label.setText("Search cancelled.")
+        self.statusBar().showMessage("Search cancelled.")
 
 
     def _on_search_failed(self, worker, error: str):
@@ -485,7 +479,7 @@ class MainWindow(QMainWindow):
         self._search_worker = None
         self.progress_bar.hide()
 
-        self.status_label.setText(f"Search failed: {error}")
+        self.statusBar().showMessage(f"Search failed: {error}")
 
     def _update_statistics(self, elapsed_time: float):
         """Calculate and display statistics for the search results."""
@@ -569,6 +563,13 @@ class MainWindow(QMainWindow):
             word_item.setTextAlignment(
                 Qt.AlignmentFlag.AlignCenter
             )
+
+            word_font = word_item.font()
+            word_font.setFamily("Arial")
+            word_font.setPointSize(11)
+            word_font.setBold(True)
+            word_item.setFont(word_font)
+
             self.results_table.setItem(row, 0, word_item)
 
             # Score column.
@@ -578,6 +579,12 @@ class MainWindow(QMainWindow):
             score_item.setTextAlignment(
                 Qt.AlignmentFlag.AlignCenter
             )
+
+            score_font = score_item.font()
+            score_font.setFamily("Arial")
+            score_font.setPointSize(11)
+            score_font.setBold(True)
+            score_item.setFont(score_font)
 
             self.results_table.setItem(row, 1, score_item)
 
@@ -672,7 +679,7 @@ class MainWindow(QMainWindow):
         selected_row = self.results_table.currentRow()
 
         if selected_row < 0:
-            self.status_label.setText("Select a word to copy.")
+            self.statusBar().showMessage("Select a word to copy.")
             return
 
         word_item = self.results_table.item(selected_row, 0)
@@ -684,7 +691,7 @@ class MainWindow(QMainWindow):
 
         QApplication.clipboard().setText(word)
 
-        self.status_label.setText(f"Copied {word} to clipboard.")
+        self.statusBar().showMessage(f"Copied {word} to clipboard.")
 
 
     def _show_results_context_menu(self, position):
@@ -735,7 +742,7 @@ class MainWindow(QMainWindow):
         self.results_table.setRowCount(0)
         self._update_favorite_button()
 
-        self.status_label.setText(
+        self.statusBar().showMessage(
             "Enter letters and press Search."
         )
 
