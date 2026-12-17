@@ -1,6 +1,4 @@
-from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtGui import QKeySequence
-from PySide6.QtCore import QRegularExpression
 from PySide6.QtCore import Qt, QSettings
 
 from PySide6.QtWidgets import (
@@ -10,7 +8,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
     QCheckBox,
     QComboBox,
@@ -126,25 +123,15 @@ class MainWindow(QMainWindow):
         # Starts With.
         pattern_layout.addWidget(QLabel("Starts With:"))
 
-        self.prefix_input = QLineEdit()
+        self.prefix_input = TileRack()
         self.prefix_input.setPlaceholderText("Optional prefix")
-        self.prefix_input.setValidator(
-            QRegularExpressionValidator(
-                QRegularExpression("[A-Za-z]*")
-            )
-        )
         pattern_layout.addWidget(self.prefix_input)
 
         # Ends With.
         pattern_layout.addWidget(QLabel("Ends With:"))
 
-        self.suffix_input = QLineEdit()
+        self.suffix_input = TileRack()
         self.suffix_input.setPlaceholderText("Optional suffix")
-        self.suffix_input.setValidator(
-            QRegularExpressionValidator(
-                QRegularExpression("[A-Za-z]*")
-            )
-        )
         pattern_layout.addWidget(self.suffix_input)
 
         filters_layout.addLayout(pattern_layout)
@@ -154,14 +141,9 @@ class MainWindow(QMainWindow):
 
         required_layout.addWidget(QLabel("Required Letters:"))
 
-        self.required_letters_input = QLineEdit()
+        self.required_letters_input = TileRack()
         self.required_letters_input.setPlaceholderText(
             "Optional required letters"
-        )
-        self.required_letters_input.setValidator(
-            QRegularExpressionValidator(
-                QRegularExpression("[A-Za-z]*")
-            )
         )
         required_layout.addWidget(self.required_letters_input)
 
