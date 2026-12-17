@@ -97,16 +97,6 @@ QCheckBox {
     spacing: 8px;
 }
 
-QCheckBox::indicator:checked {
-    background-color: #2a9d8f;
-    border: 1px solid #264653;
-}
-
-QCheckBox::indicator:unchecked {
-    background-color: #FFFFFF;
-    border: 1px solid #718187;
-}
-
 /* Results table */
 
 QTableWidget, QListWidget {

@@ -3,7 +3,7 @@ from PySide6.QtCore import QThread, Signal
 from threading import Event
 
 from src.core.solver import ScrabbleSolver
-from src.core.scoring import calculate_score
+from src.core.sorting import sort_words
 
 
 class SearchWorker(QThread):
@@ -63,19 +63,7 @@ class SearchWorker(QThread):
             if batch:
                 self.batch_ready.emit(batch)
 
-            if self._sort_by == "length":
-                results.sort(
-                    key=lambda word: (-len(word), word)
-                )
-
-            elif self._sort_by == "score":
-                results.sort(
-                    key=lambda word: (
-                        -calculate_score(word),
-                        -len(word),
-                        word,
-                    )
-                )
+            results = sort_words(results, self._sort_by)
 
             self.search_completed.emit(results)
 

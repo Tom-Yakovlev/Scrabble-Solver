@@ -2,6 +2,7 @@ from collections.abc import Callable, Iterator
 
 from src.core.dictionary import Dictionary
 from src.core.scoring import calculate_score
+from src.core.sorting import sort_words
 
 
 class ScrabbleSolver:
@@ -148,40 +149,13 @@ class ScrabbleSolver:
         self,
         letters: str,
         sort_by: str = "length",
-        min_length: int = 2,
-        max_length: int | None = None,
-        prefix: str = "",
-        suffix: str = "",
-        required_letters: str = "",
-        exact_sequence: bool = False,
+        **kwargs,
     ) -> list[str]:
         """Find matching words and return them in the requested order."""
 
-        matching_words = list(
-            self.iter_matching_words(
-                letters,
-                sort_by=sort_by,
-                min_length=min_length,
-                max_length=max_length,
-                prefix=prefix,
-                suffix=suffix,
-                required_letters=required_letters,
-                exact_sequence=exact_sequence,
-            )
+        results = self.iter_matching_words(
+            letters=letters,
+            **kwargs,
         )
 
-        if sort_by == "length":
-            matching_words.sort(
-                key=lambda word: (-len(word), word)
-            )
-
-        elif sort_by == "score":
-            matching_words.sort(
-                key=lambda word: (
-                    -calculate_score(word),
-                    -len(word),
-                    word,
-                )
-            )
-
-        return matching_words
+        return sort_words(results, sort_by)

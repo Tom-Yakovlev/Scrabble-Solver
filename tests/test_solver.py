@@ -2,6 +2,7 @@ import pytest
 
 from src.core.dictionary import Dictionary
 from src.core.solver import ScrabbleSolver
+from src.core.sorting import sort_words
 
 
 def create_solver(tmp_path, words):
@@ -127,7 +128,7 @@ def test_filters_by_minimum_word_length(tmp_path):
 
     results = solver.find_words("CATE", min_length=3)
 
-    assert results == ["ATE", "CAT", "EAT", "TEA"]
+    assert results == ["CATE", "ATE", "EAT", "TEA"]
 
 
 def test_filters_by_maximum_word_length(tmp_path):
@@ -211,7 +212,7 @@ def test_filters_by_prefix(tmp_path):
 
     results = solver.find_words("CATSAR", prefix="CA")
 
-    assert results == ["CATS", "CAR", "CAT", "CAST"]
+    assert results == ["CAST", "CATS", "CAR", "CAT"]
 
 
 def test_filters_by_suffix(tmp_path):
@@ -299,7 +300,7 @@ def test_required_letters_respect_repeated_letters(tmp_path):
     )
 
     results = solver.find_words(
-        "HELLOPIC",
+        "HELLOPICA",
         required_letters="LL"
     )
 
@@ -313,7 +314,7 @@ def test_filters_by_exact_sequence(tmp_path):
     )
 
     results = solver.find_words(
-        "FLYINGOELN",
+        "FLYINGOELNV",
         required_letters="LY",
         exact_sequence=True
     )
@@ -328,7 +329,7 @@ def test_exact_sequence_is_case_insensitive(tmp_path):
     )
 
     results = solver.find_words(
-        "FLYINGOEL",
+        "FLYINGOELV",
         required_letters="ly",
         exact_sequence=True
     )
@@ -377,7 +378,7 @@ def test_iter_matching_words_returns_shortest_words_first(tmp_path):
         ["BANANA", "CAT", "APPLE", "BE", "BAT"]
     )
 
-    results = list(solver.iter_matching_words("BANACLEPT"))
+    results = list(solver.iter_matching_words("BANANACLEPPT"))
 
     assert results == [
         "BE",

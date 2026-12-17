@@ -40,6 +40,7 @@ def test_main_window_opens(window):
     assert window.windowTitle() == "Scrabble Solver"
 
 
+
 def test_search_displays_matching_words(qtbot, window):
     """Verify that searching displays matching dictionary words."""
 
@@ -47,6 +48,12 @@ def test_search_displays_matching_words(qtbot, window):
     qtbot.mouseClick(
         window.search_button,
         Qt.MouseButton.LeftButton
+    )
+
+    # Wait until the background search has completed.
+    qtbot.waitUntil(
+        lambda: not window._search_in_progress,
+        timeout=5000
     )
 
     assert window.results_table.rowCount() == 4
@@ -57,3 +64,4 @@ def test_search_displays_matching_words(qtbot, window):
     }
 
     assert displayed_words == {"ACT", "AT", "CAT", "TAC"}
+

@@ -284,9 +284,8 @@ class MainWindow(QMainWindow):
             self._update_favorite_button
         )
 
-        # Status message.
+        # Status message (kept for internal feedback).
         self.status_label = QLabel("Enter letters and press Search.")
-        layout.addWidget(self.status_label)
         self.status_label.setObjectName("statusLabel")
 
         # Search progress indicator.
@@ -299,7 +298,12 @@ class MainWindow(QMainWindow):
 
         # Connect actions.
         self.search_button.clicked.connect(self._on_search)
+
+        # Launch searches when Enter is pressed in any text input.
         self.letter_input.returnPressed.connect(self._on_search)
+        self.prefix_input.returnPressed.connect(self._on_search)
+        self.suffix_input.returnPressed.connect(self._on_search)
+        self.required_letters_input.returnPressed.connect(self._on_search)
 
         self.sort_selector.currentIndexChanged.connect(
             self._refresh_results
@@ -416,6 +420,7 @@ class MainWindow(QMainWindow):
 
 
 
+
     def _on_batch_ready(self, worker, words: list[str]):
         """Receive a batch of matching words from the active worker."""
 
@@ -428,7 +433,35 @@ class MainWindow(QMainWindow):
         self.status_label.setText(
             f"Searching... {len(self._current_results)} matches found."
         )
-    
+
+
+    def _on_search_completed(self, worker, results: list[str]):
+        """Handle completion of the active background search."""
+
+        if worker is not self._search_worker:
+            return
+
+        elapsed_time = time.perf_counter() - self._search_start_time
+
+        self._current_results = results
+        self._search_in_progress = False
+        self._search_worker = None
+
+        self.progress_bar.hide()
+        self._refresh_results()
+
+        result_count = len(results)
+
+        if result_count == 0:
+            self.status_label.setText("No matching words found.")
+        else:
+            self.status_label.setText(
+                f"Found {result_count} matching words."
+            )
+
+        self._update_statistics(elapsed_time)
+
+
     def _on_search_cancelled(self, worker):
         """Handle cancellation of the active background search."""
 
@@ -441,13 +474,6 @@ class MainWindow(QMainWindow):
 
         self.status_label.setText("Search cancelled.")
 
-    def _on_search_cancelled(self):
-        """Handle a cancelled background search."""
-
-        self._search_in_progress = False
-        self.progress_bar.hide()
-
-        self.status_label.setText("Search cancelled.")
 
     def _on_search_failed(self, worker, error: str):
         """Handle an error from the active background search."""
