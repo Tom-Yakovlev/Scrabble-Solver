@@ -65,3 +65,15 @@ def test_search_displays_matching_words(qtbot, window):
 
     assert displayed_words == {"ACT", "AT", "CAT", "TAC"}
 
+def test_clear_button_clears_all_tile_racks(window, qtbot):
+    window.letter_input.setText("CAT")
+    window.prefix_input.setText("C")
+    window.suffix_input.setText("T")
+    window.required_letters_input.setText("A")
+
+    qtbot.mouseClick(window.clear_button, Qt.MouseButton.LeftButton)
+
+    assert window.letter_input.text() == ""
+    assert window.prefix_input.text() == ""
+    assert window.suffix_input.text() == ""
+    assert window.required_letters_input.text() == ""

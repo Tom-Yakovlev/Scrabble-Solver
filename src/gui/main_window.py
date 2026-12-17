@@ -747,6 +747,10 @@ class MainWindow(QMainWindow):
         self.progress_bar.hide()
 
         self.letter_input.clear()
+        self.prefix_input.clear()
+        self.suffix_input.clear()
+        self.required_letters_input.clear()
+
         self._current_results = []
         self.results_table.setRowCount(0)
         self._update_favorite_button()
