@@ -9,7 +9,7 @@ COLORS = {
     "burnt_peach": "#e76f51",
 
     # Supporting neutral colours.
-    "background": "#F5F3EC",
+    "background": "#fdf0d5",
     "surface": "#FFFFFF",
     "border": "#D8DFDC",
     "muted_text": "#718187",
@@ -19,7 +19,7 @@ COLORS = {
 
 APP_STYLESHEET = """
 QMainWindow, QDialog {
-    background-color: #F5F3EC;
+    background-color: #fdf0d5;
 }
 
 QWidget {
@@ -66,15 +66,34 @@ QPushButton:pressed {
     background-color: #1B3943;
 }
 
+/* Primary action buttons */
+
+QPushButton#primaryActionButton {
+    background-color: #669bbc;
+    color: #FFFFFF;
+}
+
+QPushButton#primaryActionButton:hover {
+    background-color: #527f9d;
+}
+
+QPushButton#primaryActionButton:pressed {
+    background-color: #3f657f;
+}
+
 /* Clear button */
 
 QPushButton#clearButton {
-    background-color: #e9c46a;
-    color: #264653;
+    background-color: #780000;
+    color: #FFFFFF;
 }
 
 QPushButton#clearButton:hover {
-    background-color: #f4a261;
+    background-color: #600000;
+}
+
+QPushButton#clearButton:pressed {
+    background-color: #480000;
 }
 
 /* Dropdown */
@@ -192,23 +211,34 @@ QListWidget#favoritesList::item:selected {
     color: #FFFFFF;
 }
 
+/* Remove Selected button */
+
 QPushButton#removeFavoriteButton {
-    background-color: #e9c46a;
-    color: #264653;
+    background-color: #c1121f;
+    color: #FFFFFF;
 }
 
 QPushButton#removeFavoriteButton:hover {
-    background-color: #f4a261;
-    color: #264653;
+    background-color: #a00f1a;
 }
 
+QPushButton#removeFavoriteButton:pressed {
+    background-color: #800c15;
+}
+
+/* Clear All button */
+
 QPushButton#clearAllButton {
-    background-color: #e76f51;
+    background-color: #780000;
     color: #FFFFFF;
 }
 
 QPushButton#clearAllButton:hover {
-    background-color: #264653;
+    background-color: #600000;
+}
+
+QPushButton#clearAllButton:pressed {
+    background-color: #480000;
 }
 
 /* Selected word favourite button */

@@ -27,10 +27,12 @@ from PySide6.QtWidgets import (
 
 from src.core.solver import ScrabbleSolver
 from src.core.scoring import calculate_score
+from src.core.sorting import sort_words
 from src.storage.favorites import FavoritesStore
 from src.gui.favorites_dialog import FavoritesDialog
 from src.gui.search_worker import SearchWorker
 from src.gui.tile_rack import TileRack
+from src.gui.word_length_slider import WordLengthSlider
 
 import time
 
@@ -48,6 +50,7 @@ class MainWindow(QMainWindow):
         self._solver = solver
         self._favorites = favorites
         self._current_results = []
+        self._sort_by = "length"
 
         # Background search state.
         self._search_worker = None
@@ -94,6 +97,7 @@ class MainWindow(QMainWindow):
         input_layout.addWidget(self.letter_input)
 
         self.search_button = QPushButton("Search")
+        self.search_button.setObjectName("primaryActionButton")
         input_layout.addWidget(self.search_button)
 
         self.clear_button = QPushButton("Clear")
@@ -107,32 +111,19 @@ class MainWindow(QMainWindow):
         filters_layout = QVBoxLayout()
         filters_group.setLayout(filters_layout)
 
-        # First row: word length filters.
-        length_layout = QHBoxLayout()
+        # Word length range selector.
+        word_length_label = QLabel("Word Length")
+        word_length_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        word_length_label.setStyleSheet("font-weight: bold;")
+        filters_layout.addWidget(word_length_label)
 
-        length_layout.addWidget(QLabel("Minimum Word Length:"))
+        self.word_length_slider = WordLengthSlider()
+        filters_layout.addWidget(self.word_length_slider)
 
-        self.min_length_input = QSpinBox()
-        self.min_length_input.setRange(1, 1000)
-        self.min_length_input.setValue(2)
-        length_layout.addWidget(self.min_length_input)
+        # Prefix and suffix filters.
+        pattern_layout = QVBoxLayout()
 
-        length_layout.addWidget(QLabel("Maximum Word Length:"))
-
-        self.max_length_input = QSpinBox()
-        self.max_length_input.setRange(0, 1000)
-        self.max_length_input.setValue(0)
-        self.max_length_input.setSpecialValueText("No limit")
-        length_layout.addWidget(self.max_length_input)
-        self.max_length_input.setMinimumWidth(100)
-
-        length_layout.addStretch()
-
-        filters_layout.addLayout(length_layout)
-
-        # Second row: prefix and suffix filters.
-        pattern_layout = QHBoxLayout()
-
+        # Starts With.
         pattern_layout.addWidget(QLabel("Starts With:"))
 
         self.prefix_input = QLineEdit()
@@ -144,6 +135,7 @@ class MainWindow(QMainWindow):
         )
         pattern_layout.addWidget(self.prefix_input)
 
+        # Ends With.
         pattern_layout.addWidget(QLabel("Ends With:"))
 
         self.suffix_input = QLineEdit()
@@ -157,8 +149,8 @@ class MainWindow(QMainWindow):
 
         filters_layout.addLayout(pattern_layout)
 
-        # Third row: required letters and exact sequence.
-        required_layout = QHBoxLayout()
+        # Required letters filter.
+        required_layout = QVBoxLayout()
 
         required_layout.addWidget(QLabel("Required Letters:"))
 
@@ -174,7 +166,7 @@ class MainWindow(QMainWindow):
         required_layout.addWidget(self.required_letters_input)
 
         self.exact_sequence_checkbox = QCheckBox(
-            "Require Exact Sequence"
+            "In this exact order"
         )
         required_layout.addWidget(self.exact_sequence_checkbox)
 
@@ -190,18 +182,46 @@ class MainWindow(QMainWindow):
         )
         layout.addWidget(results_heading)
 
-        # Sorting selector.
+        # Sorting toggle.
         sorting_layout = QHBoxLayout()
-
         sorting_layout.addWidget(QLabel("Sort by:"))
 
-        self.sort_selector = QComboBox()
-        self.sort_selector.addItem("Word Length", "length")
-        self.sort_selector.addItem("Scrabble Score", "score")
-        sorting_layout.addWidget(self.sort_selector)
+        self.sort_button_length = QPushButton("Word Length")
+        self.sort_button_score = QPushButton("Scrabble Score")
+
+        for button in (self.sort_button_length, self.sort_button_score):
+            button.setCheckable(True)
+            button.setMinimumWidth(130)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet("""
+                QPushButton {
+                    background-color: #e0e0e0;
+                    color: #555555;
+                    border: none;
+                    border-radius: 8px;
+                    padding: 9px 16px;
+                    font-weight: bold;
+                }
+
+                QPushButton:checked {
+                    background-color: #669bbc;
+                    color: white;
+                }
+
+                QPushButton:hover:!checked {
+                    background-color: #d0d0d0;
+                }
+            """)
+            sorting_layout.addWidget(button)
+
+        self.sort_button_length.clicked.connect(
+            lambda: self._set_sort_order("length")
+        )
+        self.sort_button_score.clicked.connect(
+            lambda: self._set_sort_order("score")
+        )
 
         sorting_layout.addStretch()
-
         layout.addLayout(sorting_layout)
 
         # Favourite controls.
@@ -215,6 +235,7 @@ class MainWindow(QMainWindow):
         self.manage_favorites_button = QPushButton(
             "Manage Favourites"
         )
+        self.manage_favorites_button.setObjectName("primaryActionButton")
         self.manage_favorites_button.setFixedWidth(150)
         favorites_layout.addWidget(self.manage_favorites_button)
 
@@ -262,6 +283,7 @@ class MainWindow(QMainWindow):
         actions_layout = QHBoxLayout()
 
         self.copy_button = QPushButton("Copy Selected")
+        self.copy_button.setObjectName("primaryActionButton")
         actions_layout.addWidget(self.copy_button)
 
         self.favorite_button = QPushButton("Make Favourite")
@@ -301,9 +323,6 @@ class MainWindow(QMainWindow):
         self.suffix_input.returnPressed.connect(self._on_search)
         self.required_letters_input.returnPressed.connect(self._on_search)
 
-        self.sort_selector.currentIndexChanged.connect(
-            self._refresh_results
-        )
         self.prioritize_favorites.toggled.connect(
             self._refresh_results
         )
@@ -323,7 +342,15 @@ class MainWindow(QMainWindow):
         self.clear_button.clicked.connect(self._clear_search)
 
         
+    def _set_sort_order(self, sort_by):
+        """Set the sorting mode and refresh the displayed results."""
 
+        self._sort_by = sort_by
+
+        self.sort_button_length.setChecked(sort_by == "length")
+        self.sort_button_score.setChecked(sort_by == "score")
+
+        self._refresh_results()
     
 
     def _on_search(self):
@@ -341,13 +368,10 @@ class MainWindow(QMainWindow):
             self._search_worker = None
 
         # Capture the current search settings.
-        sort_by = self.sort_selector.currentData()
+        sort_by = self._sort_by
 
-        min_length = self.min_length_input.value()
-
-        max_length = self.max_length_input.value()
-        if max_length == 0:
-            max_length = None
+        min_length = self.word_length_slider.minimumLength()
+        max_length = self.word_length_slider.maximumLength()
 
         search_arguments = {
             "letters": letters,
@@ -537,9 +561,12 @@ class MainWindow(QMainWindow):
     def _refresh_results(self):
         """Refresh the results table using the current display settings."""
 
-        results = list(self._current_results)
+        results = sort_words(
+            self._current_results,
+            self._sort_by
+        )
 
-        # Keep the existing sort order within each group.
+        # Prioritize favourites while preserving the selected sort order.
         if self.prioritize_favorites.isChecked():
             favorite_results = [
                 word for word in results
@@ -763,15 +790,20 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geometry)
 
         # Restore sorting preference.
-        sort_by = self._settings.value(
+        self._sort_by = self._settings.value(
             "preferences/sort_by",
             "length"
         )
 
-        sort_index = self.sort_selector.findData(sort_by)
+        if self._sort_by not in ("length", "score"):
+            self._sort_by = "length"
 
-        if sort_index >= 0:
-            self.sort_selector.setCurrentIndex(sort_index)
+        self.sort_button_length.setChecked(
+            self._sort_by == "length"
+        )
+        self.sort_button_score.setChecked(
+            self._sort_by == "score"
+        )
 
         # Restore favourite prioritization.
         prioritize = self._settings.value(
@@ -782,22 +814,20 @@ class MainWindow(QMainWindow):
 
         self.prioritize_favorites.setChecked(prioritize)
 
-                # Restore search filter settings.
-        self.min_length_input.setValue(
-            self._settings.value(
-                "filters/min_length",
-                2,
-                type=int
-            )
+        # Restore search filter settings.
+        min_length = self._settings.value(
+            "filters/min_length",
+            2,
+            type=int
         )
 
-        self.max_length_input.setValue(
-            self._settings.value(
-                "filters/max_length",
-                0,
-                type=int
-            )
+        max_length = self._settings.value(
+            "filters/max_length",
+            15,
+            type=int
         )
+
+        self.word_length_slider.setRange(min_length, max_length)
 
         self.prefix_input.setText(
             self._settings.value("filters/prefix", "")
@@ -847,7 +877,7 @@ class MainWindow(QMainWindow):
         # Save sorting preference.
         self._settings.setValue(
             "preferences/sort_by",
-            self.sort_selector.currentData()
+            self._sort_by
         )
 
         # Save favourite prioritization.
@@ -859,12 +889,12 @@ class MainWindow(QMainWindow):
         # Save search filter settings.
         self._settings.setValue(
             "filters/min_length",
-            self.min_length_input.value()
+            self.word_length_slider.minimumLength()
         )
 
         self._settings.setValue(
             "filters/max_length",
-            self.max_length_input.value()
+            self.word_length_slider.maximumLength()
         )
 
         self._settings.setValue(
